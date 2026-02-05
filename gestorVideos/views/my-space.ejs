@@ -1,0 +1,245 @@
+<%- include('partials/header', { title: 'Mi Espacio', session }) %>
+
+<style>
+/* SIN ANIMACIONES */
+#gamesGrid .col { transition: none !important; }
+.card { transition: none !important; }
+.game-item { animation: none !important; transform: none !important; }
+</style>
+
+<div class="container py-5">
+  <div class="row">
+    <!-- IZQUIERDA: Juegos (85%) -->
+    <div class="col-lg-8">
+      <h1 class="h2 mb-4"><%= session.username %> - Mi Colección (<%- myGames.length %>)</h1>
+      
+      <!-- Filtros -->
+      <div class="row mb-4 g-3">
+        <div class="col-md-5">
+          <select id="genreFilter" class="form-select">
+            <option value="">Todos los géneros</option>
+            <option value="acción">Acción</option>
+            <option value="aventura">Aventura</option>
+            <option value="rpg">RPG</option>
+            <option value="fps">FPS</option>
+            <option value="metroidvania">Metroidvania</option>
+            <option value="sandbox">Sandbox</option>
+            <option value="plataformas 3d">Plataformas 3D</option>
+          </select>
+        </div>
+        <div class="col-md-5">
+          <select id="platformFilter" class="form-select">
+            <option value="">Todas las plataformas</option>
+            <option value="pc">PC</option>
+            <option value="ps5">PS5</option>
+            <option value="xbox">Xbox</option>
+            <option value="switch">Switch</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <button id="clearFilters" class="btn btn-outline-secondary w-100 h-100">Limpiar</button>
+        </div>
+      </div>
+      <!-- JUEGOS -->
+      <% if (myGames && myGames.length > 0) { %>
+        <div class="row g-4" id="gamesGrid">
+          <% myGames.forEach(game => { %>
+            <div class="col-md-6 col-lg-4 game-item" data-genre="<%= (game.genre || '').toLowerCase() %>"
+              data-platform="<%= (game.platform || '').toLowerCase() %>" data-user-game-id="<%= game.user_game_id %>">
+              <div class="card bg-dark text-white h-100 border-0">
+                <div class="card-body d-flex flex-column p-4">
+                  <h5 class="card-title mb-3"><%= game.title %></h5>
+                  <p class="card-text mb-3 flex-grow-1">
+                    <small><%= game.genre %> - <%= game.platform %></small>
+                  </p>
+                  
+                  <!-- ESTADO -->
+                  <div class="d-flex gap-2 mb-2">
+                    <select class="form-select form-select-sm flex-grow-1 status-select" 
+                            data-user-game-id="<%= game.user_game_id || '' %>">
+                      <option value="in_progress" <%= game.status === 'in_progress' ? 'selected' : '' %>>En proceso</option>
+                      <option value="completed" <%= game.status === 'completed' ? 'selected' : '' %>>Terminado</option>
+                    </select>
+                    <!-- BOTÓN BORRAR -->
+                    <button class="btn btn-outline-danger btn-sm delete-btn px-2" data-user-game-id="<%= game.user_game_id || '' %>"
+                      title="Borrar de colección">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div class="text-center py-5 text-white">
+          <h3>No tienes juegos</h3>
+          <p>Añade desde la galería o el formulario</p>
+        </div>
+      <% } %>
+    </div>
+
+    <!--DERECHA: Formulario-->
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm sticky-top pt-4" style="top: 20px;">
+        <div class="card-body p-3">
+          <h6 class="mb-3">Añadir juego</h6>
+          <form id="addCustomGameForm" class="row g-2">
+            <div class="col-12"><input type="text" class="form-control form-control-sm" name="title" placeholder="Título" required></div>
+            <div class="col-6">
+              <select class="form-select form-select-sm" name="genre" required>
+                <option value="">Género</option>
+                <option value="acción">Acción</option>
+                <option value="aventura">Aventura</option>
+                <option value="RPG">RPG</option>
+                <option value="shooter">Shooter</option>
+                <option value="deportes">Deportes</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <select class="form-select form-select-sm" name="platform" required>
+                <option value="">Plataforma</option>
+                <option value="PC">PC</option>
+                <option value="PS5">PS5</option>
+                <option value="Xbox">Xbox</option>
+                <option value="Switch">Switch</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <select class="form-select form-select-sm" name="status">
+                <option value="in_progress">En proceso</option>
+                <option value="completed">Terminado</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <button type="submit" class="btn btn-primary btn-sm w-100">Guardar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+
+document.getElementById('genreFilter').addEventListener('change', filterGames);
+document.getElementById('platformFilter').addEventListener('change', filterGames);
+document.getElementById('clearFilters').addEventListener('click', function() {
+  document.getElementById('genreFilter').value = '';
+  document.getElementById('platformFilter').value = '';
+  filterGames();
+});
+
+//FILTRAR JUEGOS
+function filterGames() {
+  const genre = document.getElementById('genreFilter').value;
+  const platform = document.getElementById('platformFilter').value;
+  
+  document.querySelectorAll('.game-item').forEach(item => {
+    const gameGenre = item.dataset.genre || '';
+    const gamePlatform = item.dataset.platform || '';
+    
+    //COINCIDENCIA PARCIAL
+
+    const matchGenre = !genre || gameGenre.includes(genre);
+    const matchPlatform = !platform || gamePlatform.includes(platform);
+    
+    if (matchGenre && matchPlatform) {
+      item.style.display = '';
+    } else {
+      item.style.display = 'none';
+    }
+  });
+}
+
+
+//CAMBIAR ESTADO
+document.querySelectorAll('.status-select').forEach(select => {
+  select.addEventListener('change', async function() {
+    const userGameId = this.dataset.userGameId;
+    const newStatus = this.value;
+    
+    try {
+      await fetch('/update-game-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userGameId, status: newStatus })
+      });
+    } catch (error) {
+      alert('Error al actualizar');
+      location.reload();
+    }
+  });
+});
+
+// BORRAR JUEGO
+document.querySelectorAll('.delete-btn').forEach(btn => {
+  btn.addEventListener('click', async function() {
+    if (!confirm(`¿Borrar "${this.closest('.game-item').querySelector('h5').textContent}"?`)) {
+      return;
+    }
+    
+    const userGameId = this.dataset.userGameId;
+    const originalText = this.innerHTML;
+    
+    // BOTON
+    this.innerHTML = '<i class="bi bi-hourglass-split"></i>';
+    this.disabled = true;
+    
+    try {
+      const response = await fetch('/delete-game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userGameId })
+      });
+      
+      const result = await response.json();
+      
+      if (result.success) {
+        this.closest('.game-item').style.opacity = '0';
+        setTimeout(() => {
+          location.reload();
+        }, 300);
+      } else {
+        alert('Error: ' + (result.error || 'No se pudo borrar'));
+        this.innerHTML = originalText;
+        this.disabled = false;
+      }
+    } catch (error) {
+      alert('Error de conexión');
+      this.innerHTML = originalText;
+      this.disabled = false;
+    }
+  });
+});
+
+
+// FORMULARIO AÑADIR JUEGO
+document.getElementById('addCustomGameForm').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const formData = new FormData(this);
+  const data = Object.fromEntries(formData);
+  
+  try {
+    const gameRes = await fetch('/api/games', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    const game = await gameRes.json();
+    
+    await fetch('/add-game', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameId: game.id })
+    });
+    
+    location.reload();
+  } catch (error) {
+    alert('Error al añadir juego');
+  }
+});
+</script>
+
+<%- include('partials/footer') %>

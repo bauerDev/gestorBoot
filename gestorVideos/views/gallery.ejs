@@ -1,0 +1,91 @@
+<%- include('partials/header', { title: 'Galería - PixelVault', session }) %>
+
+<div class="container py-5">
+  <h1 class="display-4 fw-bold text-white text-center mb-5">Galería de Juegos</h1>
+  
+  <div class="row g-4">
+    <% allGames.forEach(game => { %>
+      <div class="col-lg-3 col-md-4 col-sm-6">
+        <div class="game-card bg-dark text-white p-4 rounded-3 border border-secondary h-100 d-flex flex-column">
+          <!-- Icono -->
+          <i class="bi bi-controller fs-1 text-primary mb-3 mx-auto"></i>
+          
+          <!-- Title -->
+          <h4 class="fw-bold mb-3 text-center"><%= game.title %></h4>
+          
+          <!-- Badges -->
+          <div class="text-center mb-4 flex-grow-1 d-flex flex-column justify-content-center">
+            <span class="badge bg-light text-dark d-block mb-2"><%= game.genre %></span>
+            <span class="badge bg-secondary d-block"><%= game.platform %></span>
+          </div>
+          
+          <!-- Botón -->
+          <% if (session && session.userId) { %>
+            <button class="btn btn-outline-light w-100 mt-auto add-btn" data-id="<%= game.id %>">
+              <i class="bi bi-plus"></i> Añadir
+            </button>
+          <% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
+<style>
+.game-card {
+  transition: all 0.3s ease;
+  min-height: 300px;
+}
+
+.game-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 15px 30px rgba(0,0,0,0.5);
+  border-color: #0d6efd !important;
+}
+
+h4 { color: white !important; font-size: 1.2rem !important; }
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+
+  document.querySelectorAll('.add-btn').forEach(button => {
+    button.addEventListener('click', async function() {
+      const gameId = this.dataset.id;
+      
+      this.disabled = true;
+      this.innerHTML = '<i class="bi bi-check-lg"></i> Añadiendo...';
+      
+      try {
+        const response = await fetch('/add-game', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId: gameId })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          this.innerHTML = '<i class="bi bi-check-lg"></i> Añadido';
+          this.classList.remove('btn-outline-light');
+          this.classList.add('btn-success');
+        } else {
+          this.innerHTML = '<i class="bi bi-plus"></i> Ya lo tienes';
+          setTimeout(() => {
+            this.innerHTML = '<i class="bi bi-plus"></i> Añadir';
+            this.disabled = false;
+          }, 2000);
+        }
+      } catch (error) {
+        this.innerHTML = '<i class="bi bi-x-lg"></i> Error';
+        setTimeout(() => {
+          this.innerHTML = '<i class="bi bi-plus"></i> Añadir';
+          this.disabled = false;
+        }, 2000);
+      }
+    });
+  });
+});
+</script>
+
+<%- include('partials/footer') %>
