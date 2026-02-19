@@ -5,13 +5,19 @@
 #gamesGrid .col { transition: none !important; }
 .card { transition: none !important; }
 .game-item { animation: none !important; transform: none !important; }
+/* Favorito (corazón) */
+.fav-btn { background: rgba(255,255,255,0.03); border: none; z-index: 50; width: 34px; height: 34px; display:flex; align-items:center; justify-content:center; border-radius:50%; }
+.fav-btn .fav-ico { width: 18px; height: 18px; display:inline-block; transition: transform .12s ease, fill .12s ease; fill: #9e9e9e; }
+.fav-btn.favorited .fav-ico { transform: scale(1.12); fill: #ffc107; filter: drop-shadow(0 0 6px rgba(255,193,7,0.22)); }
+.fav-btn:hover { background: rgba(255,255,255,0.06); }
+.fav-btn:focus { outline: none; box-shadow: none; }
 </style>
 
 <div class="container py-5">
   <div class="row">
     <!-- IZQUIERDA: Juegos (85%) -->
     <div class="col-lg-8">
-      <h1 class="h2 mb-4"><%= session.username %> - Mi Colección (<%- myGames.length %>)</h1>
+      <h1 class="h2 mb-4"><%= session.username %> - Mi Colección (<span id="gamesCount"><%- myGames.length %></span>)</h1>
       
       <!-- Filtros -->
       <div class="row mb-4 g-3">
@@ -45,8 +51,13 @@
         <div class="row g-4" id="gamesGrid">
           <% myGames.forEach(game => { %>
             <div class="col-md-6 col-lg-4 game-item" data-genre="<%= (game.genre || '').toLowerCase() %>"
-              data-platform="<%= (game.platform || '').toLowerCase() %>" data-user-game-id="<%= game.user_game_id %>">
-              <div class="card bg-dark text-white h-100 border-0">
+              data-platform="<%= (game.platform || '').toLowerCase() %>" data-user-game-id="<%= game.user_game_id %>" data-game-id="<%= game.id %>">
+              <div class="card bg-dark text-white h-100 border-0 position-relative">
+                <button class="fav-btn btn p-1 position-absolute top-0 end-0 m-2" title="Favorito" aria-label="Favorito">
+                  <svg class="fav-ico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 6 3.99 4 6.5 4c1.74 0 3.41 1 4.13 2.44C11.09 5 12.76 4 14.5 4 17.01 4 19 6 19 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                  </svg>
+                </button>
                 <div class="card-body d-flex flex-column p-4">
                   <h5 class="card-title mb-3"><%= game.title %></h5>
                   <p class="card-text mb-3 flex-grow-1">
@@ -122,6 +133,66 @@
 </div>
 
 <script>
+
+// FAVORITOS (LocalStorage)
+const FAVORITES_KEY = 'gv_favs_<%= session && session.userId ? session.userId : "guest" %>';
+function loadFavorites() {
+  try { return new Set(JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]')); } catch(e) { return new Set(); }
+}
+function saveFavorites(set) {
+  try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(Array.from(set))); } catch(e) {}
+}
+
+function setFavButtonState(btn, isFav) {
+  if (!btn) return;
+  if (isFav) btn.classList.add('favorited'); else btn.classList.remove('favorited');
+}
+
+function initFavoritesOnPage() {
+  const favs = loadFavorites();
+  document.querySelectorAll('.game-item').forEach(item => {
+    const gid = item.dataset.gameId || item.dataset.userGameId || item.querySelector('.status-select')?.dataset.userGameId;
+    const btn = item.querySelector('.fav-btn');
+    if (btn) {
+      const isFav = gid && favs.has(String(gid));
+      setFavButtonState(btn, isFav);
+      // attach handler
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        const id = item.dataset.gameId || item.dataset.userGameId || '';
+        if (!id) return;
+        const s = loadFavorites();
+        if (s.has(String(id))) { s.delete(String(id)); setFavButtonState(btn, false); }
+        else { s.add(String(id)); setFavButtonState(btn, true); }
+        saveFavorites(s);
+        sortGamesGrid();
+      });
+    }
+  });
+}
+
+function sortGamesGrid() {
+  const grid = document.getElementById('gamesGrid');
+  if (!grid) return;
+  const favs = loadFavorites();
+  const items = Array.from(grid.children);
+  items.sort((a,b) => {
+    const aid = a.dataset.gameId || a.dataset.userGameId || '';
+    const bid = b.dataset.gameId || b.dataset.userGameId || '';
+    const af = favs.has(String(aid)) ? 0 : 1;
+    const bf = favs.has(String(bid)) ? 0 : 1;
+    if (af !== bf) return af - bf; // favorites first
+    return 0;
+  });
+  items.forEach(i => grid.appendChild(i));
+}
+
+// Inicializar favoritos y ordenar al cargar
+document.addEventListener('DOMContentLoaded', function() {
+  initFavoritesOnPage();
+  sortGamesGrid();
+});
+
 
 document.getElementById('genreFilter').addEventListener('change', filterGames);
 document.getElementById('platformFilter').addEventListener('change', filterGames);
@@ -215,29 +286,184 @@ document.querySelectorAll('.delete-btn').forEach(btn => {
 });
 
 
-// FORMULARIO AÑADIR JUEGO
-document.getElementById('addCustomGameForm').addEventListener('submit', async function(e) {
+// FORMULARIO AÑADIR JUEGO (AJAX)
+const addForm = document.getElementById('addCustomGameForm');
+const addButton = addForm.querySelector('button[type="submit"]');
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, function(m) {
+    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]);
+  });
+}
+
+function createGameCard(game, userGameId) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'col-md-6 col-lg-4 game-item';
+  wrapper.dataset.genre = (game.genre || '').toLowerCase();
+  wrapper.dataset.platform = (game.platform || '').toLowerCase();
+  wrapper.dataset.userGameId = userGameId || '';
+  if (game.id) wrapper.dataset.gameId = String(game.id);
+
+  wrapper.innerHTML = `
+    <div class="card bg-dark text-white h-100 border-0 position-relative">
+      <button class="fav-btn btn p-1 position-absolute top-0 end-0 m-2" title="Favorito" aria-label="Favorito">
+        <svg class="fav-ico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 6 3.99 4 6.5 4c1.74 0 3.41 1 4.13 2.44C11.09 5 12.76 4 14.5 4 17.01 4 19 6 19 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+      </button>
+      <div class="card-body d-flex flex-column p-4">
+        <h5 class="card-title mb-3">${escapeHtml(game.title)}</h5>
+        <p class="card-text mb-3 flex-grow-1">
+          <small>${escapeHtml(game.genre || '')} - ${escapeHtml(game.platform || '')}</small>
+        </p>
+        <div class="d-flex gap-2 mb-2">
+          <select class="form-select form-select-sm flex-grow-1 status-select" data-user-game-id="${userGameId || ''}">
+            <option value="in_progress" ${game.status === 'in_progress' ? 'selected' : ''}>En proceso</option>
+            <option value="completed" ${game.status === 'completed' ? 'selected' : ''}>Terminado</option>
+          </select>
+          <button class="btn btn-outline-danger btn-sm delete-btn px-2" data-user-game-id="${userGameId || ''}" title="Borrar de colección">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return wrapper;
+}
+
+function attachItemListeners(item) {
+  const select = item.querySelector('.status-select');
+  const delBtn = item.querySelector('.delete-btn');
+
+  if (select) {
+    select.addEventListener('change', async function() {
+      const userGameId = this.dataset.userGameId;
+      const newStatus = this.value;
+      try {
+        await fetch('/update-game-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userGameId, status: newStatus })
+        });
+      } catch (error) {
+        alert('Error al actualizar');
+        location.reload();
+      }
+    });
+  }
+
+  if (delBtn) {
+    delBtn.addEventListener('click', async function() {
+      if (!confirm(`¿Borrar "${this.closest('.game-item').querySelector('h5').textContent}"?`)) return;
+      const userGameId = this.dataset.userGameId;
+      const originalHTML = this.innerHTML;
+      this.innerHTML = '<i class="bi bi-hourglass-split"></i>';
+      this.disabled = true;
+
+      try {
+        const response = await fetch('/delete-game', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userGameId })
+        });
+        const result = await response.json();
+        if (result.success) {
+          const itemEl = this.closest('.game-item');
+          itemEl.style.opacity = '0';
+          setTimeout(() => itemEl.remove(), 300);
+          const countEl = document.getElementById('gamesCount');
+          countEl.textContent = Math.max(0, Number(countEl.textContent || 0) - 1);
+        } else {
+          alert('Error: ' + (result.error || 'No se pudo borrar'));
+          this.innerHTML = originalHTML;
+          this.disabled = false;
+        }
+      } catch (error) {
+        alert('Error de conexión');
+        this.innerHTML = originalHTML;
+        this.disabled = false;
+      }
+    });
+  }
+
+  // Favorito (para items creados dinámicamente)
+  const favBtn = item.querySelector('.fav-btn');
+  if (favBtn) {
+    const gid = item.dataset.gameId || item.dataset.userGameId || '';
+    const favs = loadFavorites();
+    setFavButtonState(favBtn, gid && favs.has(String(gid)));
+    favBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!gid) return;
+      const s = loadFavorites();
+      if (s.has(String(gid))) { s.delete(String(gid)); setFavButtonState(favBtn, false); }
+      else { s.add(String(gid)); setFavButtonState(favBtn, true); }
+      saveFavorites(s);
+      sortGamesGrid();
+    });
+  }
+}
+
+addForm.addEventListener('submit', async function(e) {
   e.preventDefault();
   const formData = new FormData(this);
   const data = Object.fromEntries(formData);
-  
+  const origText = addButton.innerHTML;
+  addButton.disabled = true;
+  addButton.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
+
   try {
     const gameRes = await fetch('/api/games', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     });
+    if (!gameRes.ok) throw new Error('Error creando juego');
     const game = await gameRes.json();
-    
-    await fetch('/add-game', {
+
+    const addRes = await fetch('/add-game', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ gameId: game.id })
     });
-    
-    location.reload();
+    const addResult = await addRes.json();
+
+    // Si backend devuelve identificador de user-game, insertamos en DOM
+    if (addResult && addResult.success) {
+      const userGameId = addResult.userGameId || addResult.user_game_id || addResult.id || '';
+      const newItem = createGameCard(game, userGameId);
+      const grid = document.getElementById('gamesGrid');
+      if (grid) {
+        grid.appendChild(newItem);
+      } else {
+        const container = document.createElement('div');
+        container.className = 'row g-4';
+        container.id = 'gamesGrid';
+        document.querySelector('.col-lg-8').insertBefore(container, document.querySelector('.col-lg-8').children[1]);
+        container.appendChild(newItem);
+      }
+
+      attachItemListeners(newItem);
+      const countEl = document.getElementById('gamesCount');
+      countEl.textContent = Number(countEl.textContent || 0) + 1;
+
+      // Si existía el mensaje "No tienes juegos", lo eliminamos
+      const noGames = document.querySelector('.text-center.py-5.text-white');
+      if (noGames) noGames.remove();
+
+      addForm.reset();
+    } else {
+      // Si no tenemos datos para insertar, recargamos como fallback
+      location.reload();
+    }
   } catch (error) {
+    console.error(error);
     alert('Error al añadir juego');
+    location.reload();
+  } finally {
+    addButton.disabled = false;
+    addButton.innerHTML = origText;
   }
 });
 </script>

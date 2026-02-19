@@ -3,10 +3,15 @@
 <div class="container py-5">
   <h1 class="display-4 fw-bold text-white text-center mb-5">Galería de Juegos</h1>
   
-  <div class="row g-4">
+  <div class="row g-4" id="galleryGrid">
     <% allGames.forEach(game => { %>
-      <div class="col-lg-3 col-md-4 col-sm-6">
-        <div class="game-card bg-dark text-white p-4 rounded-3 border border-secondary h-100 d-flex flex-column">
+      <div class="col-lg-3 col-md-4 col-sm-6 game-item" data-game-id="<%= game.id %>">
+        <div class="game-card bg-dark text-white p-4 rounded-3 border border-secondary h-100 d-flex flex-column position-relative">
+          <button class="fav-btn btn p-1 position-absolute top-0 end-0 m-2" title="Favorito" aria-label="Favorito">
+            <svg class="fav-ico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 6 3.99 4 6.5 4c1.74 0 3.41 1 4.13 2.44C11.09 5 12.76 4 14.5 4 17.01 4 19 6 19 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+          </button>
           <!-- Icono -->
           <i class="bi bi-controller fs-1 text-primary mb-3 mx-auto"></i>
           
@@ -29,6 +34,58 @@
       </div>
     <% }) %>
   </div>
+
+<style>
+.fav-btn { background: rgba(255,255,255,0.03); border: none; z-index: 50; width: 34px; height: 34px; display:flex; align-items:center; justify-content:center; border-radius:50%; }
+.fav-btn .fav-ico { width: 18px; height: 18px; display:inline-block; transition: transform .12s ease, fill .12s ease; fill: #9e9e9e; }
+.fav-btn.favorited .fav-ico { transform: scale(1.12); fill: #ffc107; filter: drop-shadow(0 0 6px rgba(255,193,7,0.22)); }
+.fav-btn:hover { background: rgba(255,255,255,0.06); }
+.fav-btn:focus { outline: none; box-shadow: none; }
+</style>
+
+<script>
+const GALLERY_FAV_KEY = 'gv_favs_<%= session && session.userId ? session.userId : "guest" %>';
+function loadGalleryFavs() { try { return new Set(JSON.parse(localStorage.getItem(GALLERY_FAV_KEY) || '[]')); } catch(e){ return new Set(); } }
+function saveGalleryFavs(s) { try { localStorage.setItem(GALLERY_FAV_KEY, JSON.stringify(Array.from(s))); } catch(e){} }
+function setGalleryFavBtn(btn, isFav) { if (!btn) return; if (isFav) btn.classList.add('favorited'); else btn.classList.remove('favorited'); }
+
+function initGalleryFavs() {
+  const s = loadGalleryFavs();
+  document.querySelectorAll('#galleryGrid .game-item').forEach(item => {
+    const gid = item.dataset.gameId;
+    const btn = item.querySelector('.fav-btn');
+    if (!btn) return;
+    setGalleryFavBtn(btn, gid && s.has(String(gid)));
+    btn.addEventListener('click', function(e){
+      e.stopPropagation();
+      if (!gid) return;
+      const cur = loadGalleryFavs();
+      if (cur.has(String(gid))) { cur.delete(String(gid)); setGalleryFavBtn(btn, false); }
+      else { cur.add(String(gid)); setGalleryFavBtn(btn, true); }
+      saveGalleryFavs(cur);
+      sortGallery();
+    });
+  });
+}
+
+function sortGallery(){
+  const grid = document.getElementById('galleryGrid');
+  if (!grid) return;
+  const s = loadGalleryFavs();
+  const items = Array.from(grid.children);
+  items.sort((a,b)=>{
+    const af = s.has(String(a.dataset.gameId)) ? 0 : 1;
+    const bf = s.has(String(b.dataset.gameId)) ? 0 : 1;
+    return af - bf;
+  });
+  items.forEach(i=>grid.appendChild(i));
+}
+
+document.addEventListener('DOMContentLoaded', function(){
+  initGalleryFavs();
+  sortGallery();
+});
+</script>
 </div>
 
 <style>
